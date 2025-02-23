@@ -48,10 +48,12 @@ class MockCommand:
             fd.flush()
 
     def get_response(self, args, input=None) -> CommandResponse:
+        response: CommandResponse
         response = self.response_directory.response_lookup(args, input=input)
         return response
 
     def respond(self, args, input=None) -> int:
+        response: CommandResponse
         response = self.get_response(args, input=input)
 
         exit_status = response.return_code
