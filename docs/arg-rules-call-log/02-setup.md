@@ -1,7 +1,8 @@
 # 00 — Setup (no commit)
 
 Feature: argument rules + call log for `mock-cli-framework`.
-Spec: `docs/Improvement Spec.md` (untracked — see step 4).
+Spec: `01-spec.md` in this directory (committed to `main` before work starts, so
+the worktree created from `main` already has it — no copying needed).
 
 1. Create the worktree off `main`:
    `git worktree add ../mock-cli-framework-arg-rules-call-log -b dev/arg-rules-call-log main`
@@ -15,7 +16,5 @@ Spec: `docs/Improvement Spec.md` (untracked — see step 4).
    (`dev-reqs.txt` already includes `pytest`; nothing to add.)
    Use the 3.13 interpreter (`python3.13` if available) — the spec's compatibility
    clause requires the code to run on 3.13.
-4. Copy `docs/Improvement Spec.md` from the main checkout into the worktree's `docs/`.
-   Leave it untracked until chunk 05 commits it.
-5. Move the session's working directory into the worktree.
-6. Verify: `.venv/bin/pytest` is green on the clean tree.
+4. Move the session's working directory into the worktree.
+5. Verify: `.venv/bin/pytest` is green on the clean tree.

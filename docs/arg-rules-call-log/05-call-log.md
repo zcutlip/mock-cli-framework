@@ -1,6 +1,6 @@
 # 03 — Call log
 
-Spec: `docs/Improvement Spec.md`, "Part 2: Call Log".
+Spec: `01-spec.md` in this directory, "Part 2: Call Log".
 
 `MockCommand.__init__` gains an optional `call_log` keyword (a path). When `None`,
 the constructor reads `MOCK_CLI_CALL_LOG`. Both absent → nothing logged. When
@@ -72,7 +72,7 @@ New module `mock_cli/call_log.py`:
 `mock_cli/responses.py`:
 
 - `ResponseDirectory.__init__(..., log_env=None)` — same semantics as `arg_rules`
-  (chunk 02): create → written into `meta` before saving; load → conflicting
+  (chunk 04): create → written into `meta` before saving; load → conflicting
   kwarg raises `ResponseDirectoryException`, absent from `meta` → kwarg value in
   memory only. Validate: a list of strings. Store as `self._log_env`.
 
@@ -85,7 +85,7 @@ New module `mock_cli/call_log.py`:
   on `ResponseLookupException`: if logging, write a line with
   `matched=None, exit_status=None`, then re-raise. On success: write a line with
   `matched=self.response_directory.key_from_args(args)` (the public method added in
-  chunk 02) and `exit_status=response.return_code`.
+  chunk 04) and `exit_status=response.return_code`.
 - Log record builder: `argv=list(args)`, `cwd=os.getcwd()`,
   `env={n: os.environ[n] for n in log_env if n in os.environ}`, `matched`,
   `exit_status`, `stdin_md5=digest_input(input)`.

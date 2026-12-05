@@ -1,6 +1,6 @@
 # 02 — Argument rules
 
-Spec: `docs/Improvement Spec.md`, "Part 1: Argument Rules".
+Spec: `01-spec.md` in this directory, "Part 1: Argument Rules".
 
 A registry's `meta` may hold `arg_rules`, a list of `{"pattern", "replace"}` objects.
 Each argument is processed on its own, rules applied in list order, via
@@ -81,7 +81,7 @@ Regression tests (may pass before implementation — they pin existing behavior)
   `argv_to_string(apply_arg_rules(args, self._arg_rules))`. Replace the direct
   `argv_to_string` calls in `response_lookup` and `add_command_invocation` —
   confirmed the only two call sites in the package. Keep the method name public
-  (no leading underscore): chunk 03's call log reuses it for the `matched` field.
+  (no leading underscore): chunk 05's call log reuses it for the `matched` field.
 - Miss message in `response_lookup`: keep
   `No response for command args: <shlex-processed>`; when the raw args
   (shlex-joined) differ from the processed form, add a second line
