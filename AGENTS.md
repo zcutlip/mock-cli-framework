@@ -19,12 +19,14 @@ plays them back so code that shells out to a tool can be tested without the tool
 
 Project lifecycle (maintainer-driven; agents participate as directed):
 
-1. Work on the feature in a dedicated worktree off `main`, never in the main checkout:
-   `git worktree add ../mock-cli-framework-<topic> -b dev/<topic> main`
-   (In OpenCode, `worktree_create` then move the session to the returned directory.)
+1. Work on the feature in a dedicated worktree off `main`, never in the main checkout.
+   Shell: `git worktree add ../mock-cli-framework-<topic> -b dev/<topic> main`.
+   In OpenCode, `worktree_create` leaves a detached HEAD — move the session to the returned
+   directory, then run `git switch -c dev/<topic>` there.
    In the new worktree, disable signing so commits don't prompt for the SSH key:
    `git config --worktree commit.gpgsign false` (`extensions.worktreeConfig` is already enabled).
-2. Bump `__version__` in `mock_cli/__about__.py` to the next `X.Y.Z.dev0` when starting the branch.
+2. Bump `__version__` in `mock_cli/__about__.py` to the next `X.Y.Z.dev0` and commit it by
+   itself as the first commit on the branch.
 3. Test first. Write tests for only the next small chunk — not the whole feature — and run
    `pytest`. They must fail because the behavior is missing: an assertion failure, not a broken
    test, collection error, or typo.
@@ -33,8 +35,11 @@ Project lifecycle (maintainer-driven; agents participate as directed):
    behavior or guidance changes.
 6. Verify with `pytest` and `pre-commit run --all-files`, then commit the implementation via the
    commit subagent. Repeat steps 3–6 for each remaining chunk.
-7. Merge `dev/*` into `main` from the main checkout once verification passes, then remove the
-   worktree: `git worktree remove ../mock-cli-framework-<topic>`.
+7. Maintainer only, after verification passes and the branch is handed off: merge `dev/*`
+   into `main` from the main checkout, then remove the worktree. OpenCode worktrees live under
+   `~/.local/share/opencode/worktree/`; remove with `git worktree remove <path>` or
+   `worktree_remove`. Signing is enabled in the main checkout, so
+   `git merge --no-ff dev/<topic>` produces a signed merge commit.
 
 Agent rules:
 
@@ -47,8 +52,9 @@ Agent rules:
 - Commits in a feature worktree should not prompt: signing is disabled per-worktree. Never
   change signing config globally or in the main checkout.
 - Inspect the relevant module before editing; make the smallest correct change.
-- Version bumps, merges, tags, and releases are the maintainer's job — don't do them unless
-  explicitly asked.
+- Release version bumps, merges, tags, and releases are the maintainer's job — don't do them
+  unless explicitly asked. The `.dev0` bump at the start of a feature branch is part of the
+  loop above, not a release bump.
 - Do not change the `|` command-key separator.
 
 Task sizing: feature work may run on a slower, less capable local model. Break a feature into
@@ -69,7 +75,8 @@ separately (`pipx install pre-commit`) and run `pre-commit install` once per clo
 git hook. Style config lives in `setup.cfg` (flake8 ignores E501, W504, E302, E221; F401 allowed
 in `__init__.py`; isort `multi_line_output = 3`).
 
-Each worktree needs its own venv/editable install (`pip install -r dev-reqs.txt` inside it).
+Each worktree needs its own venv/editable install inside it (`pip install -r dev-reqs.txt`, or
+just `pip install -e . pytest` for a quick test run).
 The main checkout's `.venv` has an editable finder pinned to the main path, so reusing it in a
 worktree silently imports the main checkout's `mock_cli` instead of the worktree's.
 
