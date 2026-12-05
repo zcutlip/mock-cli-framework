@@ -18,7 +18,7 @@ setup(name='mock-cli-framework',
       license="MIT",
       packages=find_packages(),
       entry_points={},
-      python_requires='>=3.7',
+      python_requires='>=3.12',
       install_requires=[],
       package_data={'mock_cli': ['data/**/*json']},
       )
