@@ -39,6 +39,9 @@ Project lifecycle (maintainer-driven; agents participate as directed):
 Agent rules:
 
 - Every commit goes through the commit subagent; never run `git commit` yourself.
+- Only commit when the maintainer asks, except during feature work in a worktree, where the
+  test-first loop above runs without asking. Do not start the commit subagent or commit from
+  the main checkout unless explicitly prompted.
 - Work in the session's feature worktree; never edit feature code from the main checkout or
   check out a feature branch there.
 - Commits in a feature worktree should not prompt: signing is disabled per-worktree. Never
