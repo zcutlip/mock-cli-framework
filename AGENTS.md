@@ -25,13 +25,15 @@ Project lifecycle (maintainer-driven; agents participate as directed):
    In the new worktree, disable signing so commits don't prompt for the SSH key:
    `git config --worktree commit.gpgsign false` (`extensions.worktreeConfig` is already enabled).
 2. Bump `__version__` in `mock_cli/__about__.py` to the next `X.Y.Z.dev0` when starting the branch.
-3. Make the change; keep the library pure-stdlib.
-4. Verify with `pytest` and `pre-commit run --all-files`; update tests, README.md, and this file
-   when behavior or guidance changes.
-5. Commit via the commit subagent. Give it scope — the files to include — or no scope for all
-   changes; negative scope ("everything except …") also works. Don't dictate messages or how
-   to split the commits; the agent loads its git-commit skill and decides.
-6. Merge `dev/*` into `main` from the main checkout once verification passes, then remove the
+3. Test first. Write tests for only the next small chunk — not the whole feature — and run
+   `pytest`. They must fail because the behavior is missing: an assertion failure, not a broken
+   test, collection error, or typo.
+4. Commit the failing tests via the commit subagent (scope: the test files).
+5. Implement that chunk; keep the library pure-stdlib. Update README.md and this file when public
+   behavior or guidance changes.
+6. Verify with `pytest` and `pre-commit run --all-files`, then commit the implementation via the
+   commit subagent. Repeat steps 3–6 for each remaining chunk.
+7. Merge `dev/*` into `main` from the main checkout once verification passes, then remove the
    worktree: `git worktree remove ../mock-cli-framework-<topic>`.
 
 Agent rules:
@@ -47,10 +49,10 @@ Agent rules:
 - Do not change the `|` command-key separator or the `pathlib` compat branches in `mock_cli/path.py`.
 
 Task sizing: feature work may run on a slower, less capable local model. Break a feature into
-small pieces that each change one behavior, add tests for that behavior, verify with `pytest`
-plus `pre-commit run --all-files`, and commit before starting the next piece. If a request
-spans multiple modules or needs design decisions, write the steps out first and keep each one
-independently checkable.
+small chunks that each change one behavior. For each chunk: write the failing tests, commit
+them, implement, verify with `pytest` plus `pre-commit run --all-files`, commit — then start
+the next chunk. If a request spans multiple modules or needs design decisions, write the steps
+out first and keep each one independently checkable.
 
 ## Setup
 
