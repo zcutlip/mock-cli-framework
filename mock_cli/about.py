@@ -1,7 +1,4 @@
-from . import (
-    __version__,
-    __title__
-)
+from . import __title__, __version__
 
 
 class MockCLIAbout:
