@@ -46,7 +46,7 @@ Agent rules:
 - Inspect the relevant module before editing; make the smallest correct change.
 - Version bumps, merges, tags, and releases are the maintainer's job — don't do them unless
   explicitly asked.
-- Do not change the `|` command-key separator or the `pathlib` compat branches in `mock_cli/path.py`.
+- Do not change the `|` command-key separator.
 
 Task sizing: feature work may run on a slower, less capable local model. Break a feature into
 small chunks that each change one behavior. For each chunk: write the failing tests, commit
