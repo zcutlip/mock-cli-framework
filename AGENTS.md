@@ -28,13 +28,15 @@ Project lifecycle (maintainer-driven; agents participate as directed):
 3. Make the change; keep the library pure-stdlib.
 4. Verify with `pytest` and `pre-commit run --all-files`; update tests, README.md, and this file
    when behavior or guidance changes.
-5. Commit atomically with a lowercase imperative subject, optional `-` bullet body
-   (`handle Path() initialization differently on python >= 3.12`).
+5. Commit via the commit subagent. Give it scope — the files to include — or no scope for all
+   changes; negative scope ("everything except …") also works. Don't dictate messages or how
+   to split the commits; the agent loads its git-commit skill and decides.
 6. Merge `dev/*` into `main` from the main checkout once verification passes, then remove the
    worktree: `git worktree remove ../mock-cli-framework-<topic>`.
 
 Agent rules:
 
+- Every commit goes through the commit subagent; never run `git commit` yourself.
 - Work in the session's feature worktree; never edit feature code from the main checkout or
   check out a feature branch there.
 - Commits in a feature worktree should not prompt: signing is disabled per-worktree. Never
