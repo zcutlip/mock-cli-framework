@@ -1,3 +1,4 @@
+import copy
 import json
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -198,7 +199,7 @@ class ResponseDirectory:
                 raise ResponseDirectoryException(
                     f"Directory path not found {responsedir_json_file}") from e
             else:
-                directory = self.default_directory
+                directory = copy.deepcopy(self.default_directory)
                 if response_dir:
                     if isinstance(response_dir, Path):
                         response_dir = str(response_dir)
