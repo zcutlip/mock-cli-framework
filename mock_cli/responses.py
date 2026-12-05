@@ -1,9 +1,14 @@
 import copy
 import json
+import re
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from .argv_conversion import arg_shlex_from_string, argv_to_string
+from .argv_conversion import (
+    apply_arg_rules,
+    arg_shlex_from_string,
+    argv_to_string
+)
 from .hashing import digest_input
 from .path import ActualPath
 
@@ -174,7 +179,8 @@ class ResponseDirectory:
         "commands_with_input": {}
     }
 
-    def __init__(self, responsedir_json_file, create=False, response_dir=None, input_dir=None):
+    def __init__(self, responsedir_json_file, create=False, response_dir=None,
+                 input_dir=None, arg_rules=None):
         if isinstance(responsedir_json_file, str):
             responsedir_json_file = Path(responsedir_json_file)
         dpath_base = responsedir_json_file.name
@@ -186,10 +192,16 @@ class ResponseDirectory:
         if input_dir:
             self._input_dir = Path(input_dir)
         self._response_responsedir_json_filename = responsedir_json_file
+        if arg_rules is not None:
+            # validate before the create path writes the value to disk
+            self._compile_arg_rules(arg_rules)
         self._response_directory: Dict = self._load_or_create_directory(
-            responsedir_json_file, create, response_dir)
+            responsedir_json_file, create, response_dir, arg_rules)
+        self._arg_rules = self._compile_arg_rules(
+            self._resolve_arg_rules(arg_rules))
 
-    def _load_or_create_directory(self, responsedir_json_file, create, response_dir):
+    def _load_or_create_directory(self, responsedir_json_file, create,
+                                  response_dir, arg_rules=None):
         try:
             directory = json.load(open(responsedir_json_file, "r"))
             directory_missing = False
@@ -204,10 +216,50 @@ class ResponseDirectory:
                     if isinstance(response_dir, Path):
                         response_dir = str(response_dir)
                     directory["meta"]["response_dir"] = response_dir
+                if arg_rules is not None:
+                    directory["meta"]["arg_rules"] = arg_rules
 
         if directory_missing and create:
             self._save_to_disk(responsedir_json_file, directory)
         return directory
+
+    def _resolve_arg_rules(self, arg_rules_kwarg):
+        meta_rules = self._response_directory["meta"].get("arg_rules")
+        if arg_rules_kwarg is not None and meta_rules is not None:
+            if arg_rules_kwarg != meta_rules:
+                raise ResponseDirectoryException(
+                    f"arg_rules conflict: {meta_rules!r} != {arg_rules_kwarg!r}")
+        return arg_rules_kwarg if meta_rules is None else meta_rules
+
+    @staticmethod
+    def _compile_arg_rules(arg_rules):
+        if arg_rules is None:
+            arg_rules = []
+        if not isinstance(arg_rules, list):
+            raise ResponseDirectoryException(
+                f"arg_rules must be a list, not {arg_rules!r}")
+        compiled = []
+        for index, rule in enumerate(arg_rules):
+            if (not isinstance(rule, dict)
+                    or set(rule) != {"pattern", "replace"}):
+                raise ResponseDirectoryException(
+                    f"arg_rules[{index}] must be an object with exactly "
+                    "the keys 'pattern' and 'replace'")
+            pattern = rule["pattern"]
+            replace = rule["replace"]
+            if not isinstance(pattern, str) or not isinstance(replace, str):
+                raise ResponseDirectoryException(
+                    f"arg_rules[{index}] 'pattern' and 'replace' "
+                    "must be strings")
+            try:
+                compiled.append((re.compile(pattern), replace))
+            except re.error as e:
+                raise ResponseDirectoryException(
+                    f"arg_rules[{index}] pattern does not compile: {e}") from e
+        return compiled
+
+    def key_from_args(self, args):
+        return argv_to_string(apply_arg_rules(args, self._arg_rules))
 
     @property
     def response_dir(self):
@@ -225,7 +277,7 @@ class ResponseDirectory:
 
     def response_lookup(self, args, input=None) -> CommandResponse:
         input_hash = digest_input(input)
-        arg_string = argv_to_string(args)
+        arg_string = self.key_from_args(args)
         try:
             commands = self.commands
             if input_hash:
@@ -235,8 +287,13 @@ class ResponseDirectory:
             response_dict = commands[arg_string]
         except KeyError:
             escaped_arg_str = arg_shlex_from_string(arg_string)
-            raise ResponseLookupException(
-                "No response for command args: {}".format(escaped_arg_str))
+            message = "No response for command args: {}".format(
+                escaped_arg_str)
+            raw_arg_str = argv_to_string(args)
+            if raw_arg_str != arg_string:
+                escaped_raw_arg_str = arg_shlex_from_string(raw_arg_str)
+                message += "\nraw args: {}".format(escaped_raw_arg_str)
+            raise ResponseLookupException(message)
 
         response = CommandResponse(response_dict, self.response_dir)
         return response
@@ -247,7 +304,7 @@ class ResponseDirectory:
 
     def add_command_invocation(self, cmd: CommandInvocation, overwrite=False, save=False):
         cmd_args = cmd.cmd_args
-        arg_string = argv_to_string(cmd_args)
+        arg_string = self.key_from_args(cmd_args)
         if cmd.input_hash:
             # get the "command with input" dict
             commands: Dict = self._response_directory.setdefault(

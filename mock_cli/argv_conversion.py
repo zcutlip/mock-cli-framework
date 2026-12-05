@@ -1,7 +1,19 @@
+import re
 import shlex
-from typing import AnyStr, List
+from typing import AnyStr, List, Tuple
 
 DEFAULT_SEP = "|"
+
+
+def apply_arg_rules(argv: List, rules: List[Tuple]):
+    # each rule is a (compiled_pattern, replace) pair; the replacement
+    # text is literal, so a lambda returns it without group substitution
+    processed = []
+    for arg in argv:
+        for pattern, replace in rules:
+            arg = re.sub(pattern, lambda m: replace, arg)
+        processed.append(arg)
+    return processed
 
 
 def argv_to_string(argv: List, args_to_pop=0, sep=DEFAULT_SEP):

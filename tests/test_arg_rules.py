@@ -197,7 +197,9 @@ def test_conflicting_arg_rules_on_load_raises(tmp_path):
 def test_matching_arg_rules_on_load_ok(tmp_path):
     directory = make_directory(tmp_path, arg_rules=[PATH_RULE])
     directory.add_command_invocation(
-        make_invocation(["p", "/tmp/a/data.json"], name="p"))
+        make_invocation(["p", "/tmp/a/data.json"], name="p"),
+        save=True
+    )
 
     reloaded = ResponseDirectory(tmp_path / "responses.json",
                                  arg_rules=[PATH_RULE])
