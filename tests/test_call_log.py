@@ -46,7 +46,8 @@ def test_hit_logs_one_line_with_fields(tmp_path, monkeypatch):
     directory = make_directory(
         tmp_path, log_env=["ALLOWED_VAR", "UNSET_VAR"])
     directory.add_command_invocation(
-        make_invocation(["--flag", "value"], returncode=7, name="f"),
+        make_invocation(["--flag", "value"], returncode=7, name="f",
+                        input=b"payload"),
         save=True
     )
 
@@ -199,10 +200,12 @@ def test_log_write_failure_raises(tmp_path):
     directory = make_directory(tmp_path)
     directory.add_command_invocation(make_invocation(["x"], name="x"),
                                      save=True)
+    # a log path that is an existing directory: the write must raise,
+    # not be swallowed
     block = tmp_path / "block"
     block.mkdir()
 
-    mock = MockCommand(directory, call_log=block / "sub" / "calls.log")
+    mock = MockCommand(directory, call_log=block)
     with pytest.raises(OSError):
         mock.get_response(["x"])
 

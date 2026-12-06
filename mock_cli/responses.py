@@ -180,7 +180,7 @@ class ResponseDirectory:
     }
 
     def __init__(self, responsedir_json_file, create=False, response_dir=None,
-                 input_dir=None, arg_rules=None):
+                 input_dir=None, arg_rules=None, log_env=None):
         if isinstance(responsedir_json_file, str):
             responsedir_json_file = Path(responsedir_json_file)
         dpath_base = responsedir_json_file.name
@@ -195,13 +195,17 @@ class ResponseDirectory:
         if arg_rules is not None:
             # validate before the create path writes the value to disk
             self._compile_arg_rules(arg_rules)
+        if log_env is not None:
+            self._validate_log_env(log_env)
         self._response_directory: Dict = self._load_or_create_directory(
-            responsedir_json_file, create, response_dir, arg_rules)
+            responsedir_json_file, create, response_dir, arg_rules, log_env)
         self._arg_rules = self._compile_arg_rules(
             self._resolve_arg_rules(arg_rules))
+        self._log_env = self._validate_log_env(
+            self._resolve_log_env(log_env))
 
     def _load_or_create_directory(self, responsedir_json_file, create,
-                                  response_dir, arg_rules=None):
+                                  response_dir, arg_rules=None, log_env=None):
         try:
             directory = json.load(open(responsedir_json_file, "r"))
             directory_missing = False
@@ -218,10 +222,30 @@ class ResponseDirectory:
                     directory["meta"]["response_dir"] = response_dir
                 if arg_rules is not None:
                     directory["meta"]["arg_rules"] = arg_rules
+                if log_env is not None:
+                    directory["meta"]["log_env"] = log_env
 
         if directory_missing and create:
             self._save_to_disk(responsedir_json_file, directory)
         return directory
+
+    def _resolve_log_env(self, log_env_kwarg):
+        meta_env = self._response_directory["meta"].get("log_env")
+        if log_env_kwarg is not None and meta_env is not None:
+            if log_env_kwarg != meta_env:
+                raise ResponseDirectoryException(
+                    f"log_env conflict: {meta_env!r} != {log_env_kwarg!r}")
+        return log_env_kwarg if meta_env is None else meta_env
+
+    @staticmethod
+    def _validate_log_env(log_env):
+        if log_env is None:
+            return []
+        if (not isinstance(log_env, list)
+                or not all(isinstance(name, str) for name in log_env)):
+            raise ResponseDirectoryException(
+                f"log_env must be a list of strings, not {log_env!r}")
+        return list(log_env)
 
     def _resolve_arg_rules(self, arg_rules_kwarg):
         meta_rules = self._response_directory["meta"].get("arg_rules")
@@ -274,6 +298,10 @@ class ResponseDirectory:
     @property
     def commands_with_input(self):
         return self._response_directory["commands_with_input"]
+
+    @property
+    def log_env(self):
+        return self._log_env
 
     def response_lookup(self, args, input=None) -> CommandResponse:
         input_hash = digest_input(input)
