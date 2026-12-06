@@ -17,3 +17,21 @@ def write_call_log_line(path, record):
         os.write(fd, line)
     finally:
         os.close(fd)
+
+
+def read_call_log(path):
+    if not os.path.exists(str(path)):
+        return []
+    records = []
+    with open(path, "r", encoding="utf-8") as f:
+        for line_number, line in enumerate(f, start=1):
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as e:
+                raise ValueError(
+                    f"line {line_number}: not a JSON object") from e
+            if not isinstance(record, dict):
+                raise ValueError(
+                    f"line {line_number}: not a JSON object")
+            records.append(record)
+    return records
