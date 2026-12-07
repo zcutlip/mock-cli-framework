@@ -95,8 +95,7 @@ worktree silently imports the main checkout's `mock_cli` instead of the worktree
 
 ## Gotchas
 
-- **README.md is stale.** Its `CommandInvocation(...)` example omits the required positional
-  `changes_state` argument, and the `MockCommand` state feature is undocumented. Trust the
+- **README.md is partly stale.** The `MockCommand` state feature is undocumented. Trust the
   signatures in `mock_cli/responses.py` and `mock_cli/mock_cmd.py` over the README.
 - The `|` join in command keys is load-bearing: args containing `|` collide/lookup fails.
   Don't change the separator without auditing every generated response directory.

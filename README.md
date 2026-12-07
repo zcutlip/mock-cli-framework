@@ -139,9 +139,11 @@ The `ResponseDirectory` class takes one required argument and several optional o
 - `arg_rules` is an optional list of argument rules (see [Argument Rules](#argument-rules)). When creating a new registry the value is written into `meta`.
 - `log_env` is an optional list of environment variable names to record in the call log (see [Call Log](#call-log)). When creating a new registry the value is written into `meta`.
 
-`ResponseDirectory` provides a method to record a command invocation: `add_command_invocation()`. It takes two arguments:
+`ResponseDirectory` provides a method to record a command invocation: `add_command_invocation()`. It takes one required argument and several optional ones:
 
 - `cmd` is a `CommandInvocation` object (discussed next)
+- `overwrite` is an optional boolean flag to replace an existing response for the same command, defaulting to False.
+  - When False, adding a second response for the same arguments raises `ResponseAddException`
 - `save` is an optional boolean flag to write the response dictionary to disk for later use, defaulting to False.
   - If the response directory is not saved to disk it will be held in memory and discarded when not in use.
   - If the response directory is to be used later or by a different program, pass `save=True`
@@ -168,7 +170,7 @@ from mock_cli import ResponseDirectory, CommandInvocation
 
 
 def main():
-    directory = ResponseDirectory("./resopnse-directory.json", create=True, response_dir="./responses")
+    directory = ResponseDirectory("./response-directory.json", create=True, response_dir="./responses")
     argv = ["md5sum", "--binary", "big-file.bin"]
     p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     stdout = p.stdout
@@ -182,7 +184,10 @@ def main():
     # e.g., ["--binary", "big-file.bin"]
     cmd_args = argv[1:]
 
-    invocation = CommandInvocation(cmd_args, stdout, stderr, returncode, invocation_name)
+    # this command doesn't trigger a state iteration
+    changes_state = False
+
+    invocation = CommandInvocation(cmd_args, stdout, stderr, returncode, invocation_name, changes_state)
 
 
     # When adding a command invocation, the following happens:
@@ -191,7 +196,6 @@ def main():
     # - The normal and error output bytes are written to files inside the invocation subdirectory
     # - The response dictionary is optionally written to disk as JSON
     directory.add_command_invocation(invocation, save=True)
-)
 ```
 
 ## Argument Rules
