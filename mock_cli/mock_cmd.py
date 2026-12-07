@@ -3,10 +3,13 @@ import sys
 from pathlib import Path
 from typing import IO
 
+from .call_log import write_call_log_line
+from .hashing import digest_input
 from .mock_cmd_state import MockCMDState, MockCMDStateNoDirectoryException
 from .responses import (
     CommandResponse,
     ResponseDirectory,
+    ResponseLookupException,
     ResponseReadException
 )
 
@@ -16,11 +19,15 @@ class MockCommandResponseDirException(Exception):
 
 
 class MockCommand:
-    def __init__(self, response_directory=None, state_dir=None):
+    def __init__(self, response_directory=None, state_dir=None, call_log=None):
         self._mock_cmd_state = self._get_mock_cmd_state(state_dir)
 
         self.response_directory = self._get_response_directory(
             response_directory)
+
+        if call_log is None:
+            call_log = os.environ.get("MOCK_CLI_CALL_LOG")
+        self._call_log = call_log or None
 
     def _get_response_directory(self, response_directory):
         if response_directory is None:
@@ -48,8 +55,36 @@ class MockCommand:
             fd.flush()
 
     def get_response(self, args, input=None) -> CommandResponse:
-        response = self.response_directory.response_lookup(args, input=input)
+        try:
+            response = self.response_directory.response_lookup(
+                args, input=input)
+        except ResponseLookupException:
+            if self._call_log:
+                write_call_log_line(self._call_log, self._log_record(
+                    args, input, matched=None, exit_status=None))
+            raise
+
+        if self._call_log:
+            write_call_log_line(
+                self._call_log,
+                self._log_record(args, input,
+                                 matched=self.response_directory.key_from_args(
+                                     args),
+                                 exit_status=response.return_code))
         return response
+
+    def _log_record(self, args, input, matched, exit_status):
+        env = {name: os.environ[name]
+               for name in self.response_directory.log_env
+               if name in os.environ}
+        return {
+            "argv": list(args),
+            "cwd": os.getcwd(),
+            "env": env,
+            "matched": matched,
+            "exit_status": exit_status,
+            "stdin_md5": digest_input(input)
+        }
 
     def respond(self, args, input=None) -> int:
         response = self.get_response(args, input=input)

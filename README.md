@@ -130,16 +130,20 @@ To generate responses, there are two classes to know about;
 - `CommandInvocation`
 - `ResponseDirectory`
 
-The `ResponseDirectory` class takes one required arguments and two optional ones:
+The `ResponseDirectory` class takes one required argument and several optional ones:
 
 - `responsedir_json_file` is the path and filename of the response JSON dictionary that either exists or is to be created.
 - `create` Is an optional boolean flag to create the JSON dictionary if it doesn't already exist, defaulting to `False`
 - `response_dir` Is an optional path to a directory on disk that will contain recorded response output files.
   - It is required if `create` is true, so that it can be stored in the response dictionary for later use
+- `arg_rules` is an optional list of argument rules (see [Argument Rules](#argument-rules)). When creating a new registry the value is written into `meta`.
+- `log_env` is an optional list of environment variable names to record in the call log (see [Call Log](#call-log)). When creating a new registry the value is written into `meta`.
 
-`ResponseDirectory` provides a method to record a command invocation: `add_command_invocation()`. It takes two arguments:
+`ResponseDirectory` provides a method to record a command invocation: `add_command_invocation()`. It takes one required argument and several optional ones:
 
 - `cmd` is a `CommandInvocation` object (discussed next)
+- `overwrite` is an optional boolean flag to replace an existing response for the same command, defaulting to False.
+  - When False, adding a second response for the same arguments raises `ResponseAddException`
 - `save` is an optional boolean flag to write the response dictionary to disk for later use, defaulting to False.
   - If the response directory is not saved to disk it will be held in memory and discarded when not in use.
   - If the response directory is to be used later or by a different program, pass `save=True`
@@ -166,7 +170,7 @@ from mock_cli import ResponseDirectory, CommandInvocation
 
 
 def main():
-    directory = ResponseDirectory("./resopnse-directory.json", create=True, response_dir="./responses")
+    directory = ResponseDirectory("./response-directory.json", create=True, response_dir="./responses")
     argv = ["md5sum", "--binary", "big-file.bin"]
     p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     stdout = p.stdout
@@ -180,7 +184,10 @@ def main():
     # e.g., ["--binary", "big-file.bin"]
     cmd_args = argv[1:]
 
-    invocation = CommandInvocation(cmd_args, stdout, stderr, returncode, invocation_name)
+    # this command doesn't trigger a state iteration
+    changes_state = False
+
+    invocation = CommandInvocation(cmd_args, stdout, stderr, returncode, invocation_name, changes_state)
 
 
     # When adding a command invocation, the following happens:
@@ -189,7 +196,70 @@ def main():
     # - The normal and error output bytes are written to files inside the invocation subdirectory
     # - The response dictionary is optionally written to disk as JSON
     directory.add_command_invocation(invocation, save=True)
-)
+```
+
+## Argument Rules
+
+Arguments that change every run — a temporary path, a generated ID, a timestamp — break exact-match lookup: a recording made with one value never matches the next run. Optional argument rules rewrite volatile arguments to placeholders before the registry key is built, so a recording made with one value is found by a lookup with another.
+
+`meta` may hold `arg_rules`, a list of objects with exactly two string fields, `pattern` and `replace`:
+
+```JSON
+{
+  "meta": {
+    "response_dir": "responses",
+    "arg_rules": [
+      { "pattern": "/tmp/\\S+/data\\.json", "replace": "<DATA_FILE>" },
+      { "pattern": "^--config=\\{.*\\}$", "replace": "--config=<CONFIG>" }
+    ]
+  },
+  "commands": {
+    "run|--config=<CONFIG>|Process <DATA_FILE> now": { "...": "..." }
+  }
+}
+```
+
+Each argument is processed on its own, and the rules are applied in list order, so a later rule sees an earlier rule's output. The replacement text is literal: backslashes and group references in `replace` get no special meaning. The processed arguments are joined with the usual separator to form the registry key, at both record time and lookup time. Input hashing is not affected by the rules.
+
+Rules are validated when the registry loads; a malformed rule raises `ResponseDirectoryException` naming the rule's index. Two raw argument lists that process to the same key collide on record, as duplicate keys already do. A lookup miss shows the processed arguments, and the raw ones too when they differ. A registry with no `arg_rules` key, or an empty list, behaves exactly as before.
+
+## Call Log
+
+The mock can also record how it was called — the arguments a program under test passed, its working directory, and selected environment variables — so a test can assert on the call itself, not just on the output that was played back.
+
+`MockCommand` takes an optional `call_log` keyword (a path); when it is not given, the `MOCK_CLI_CALL_LOG` environment variable is used. When both are absent, nothing is logged. Every call to `get_response()` (and therefore `respond()`) appends exactly one line; a lookup miss is logged and then raises as usual. Each line is a JSON object, written with a single append so concurrent mock invocations cannot interleave their lines. A failure to write the log raises.
+
+| Field | Value |
+| --- | --- |
+| `argv` | The arguments exactly as passed to `get_response()`, a list of strings |
+| `cwd` | The working directory at the time of the call |
+| `env` | Each variable named in `meta.log_env` that is set, with its value; unset names are omitted, no other variables are recorded |
+| `matched` | The processed registry key on a hit, `null` on a miss |
+| `exit_status` | The recorded exit status on a hit, `null` on a miss |
+| `stdin_md5` | The md5 digest of the input, or `null` when there is no input |
+
+`meta.log_env` is an optional list of strings, and it is an allowlist on purpose: a process environment often holds credentials, and a log that copied the whole environment would write them to disk. A registry without `log_env` records `"env": {}`.
+
+`read_call_log(path)` returns one dict per line in file order, `[]` when the file does not exist, and raises `ValueError` naming the line number for a line that is not a JSON object.
+
+Example: a test that launches a script through the mock and asserts on the log. The script shells out to the mocked command (a `mock-md5sum.py`-style stand-in), which plays back a recording and appends one line to the log named by `MOCK_CLI_CALL_LOG`:
+
+```Python
+import os
+import subprocess
+
+from mock_cli import read_call_log
+
+
+def test_program_calls_tool_correctly(tmp_path):
+    log_path = tmp_path / "calls.log"
+    env = dict(os.environ, MOCK_CLI_CALL_LOG=str(log_path))
+    subprocess.run(["./my-script.py", "do", "thing"], env=env, check=True)
+
+    records = read_call_log(log_path)
+    assert [record["argv"] for record in records] == [["--do", "thing"]]
+    assert records[0]["cwd"] == os.getcwd()
+    assert records[0]["exit_status"] == 0
 ```
 
 ## Limitations
