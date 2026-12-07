@@ -7,6 +7,7 @@ from mock_cli.responses import (
     CommandInvocation,
     ResponseAddException,
     ResponseDirectory,
+    ResponseDirectoryException,
     ResponseLookupException
 )
 
@@ -50,6 +51,36 @@ def test_new_directories_do_not_share_state(tmp_path):
 
     assert second.commands == {}
     assert second.response_dir == str(tmp_path / "b" / "responses")
+
+
+def test_corrupt_registry_raises_even_with_create(tmp_path):
+    json_path = tmp_path / "responses.json"
+    json_path.write_text("{ not valid json ]")
+
+    with pytest.raises(ResponseDirectoryException) as excinfo:
+        ResponseDirectory(json_path, create=True,
+                          response_dir=str(tmp_path / "responses"))
+
+    assert "not valid JSON" in str(excinfo.value)
+    # a corrupt registry is never silently replaced with a fresh default
+    assert json_path.read_text() == "{ not valid json ]"
+
+
+def test_corrupt_registry_without_create_names_invalid_json(tmp_path):
+    json_path = tmp_path / "responses.json"
+    json_path.write_text("{ not valid json ]")
+
+    with pytest.raises(ResponseDirectoryException) as excinfo:
+        ResponseDirectory(json_path)
+
+    assert "not valid JSON" in str(excinfo.value)
+
+
+def test_missing_registry_without_create_still_raises_not_found(tmp_path):
+    with pytest.raises(ResponseDirectoryException) as excinfo:
+        ResponseDirectory(tmp_path / "absent.json")
+
+    assert "not found" in str(excinfo.value)
 
 
 def test_add_and_lookup_roundtrip(tmp_path):
