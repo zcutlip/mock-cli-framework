@@ -209,7 +209,7 @@ class ResponseDirectory:
         try:
             directory = json.load(open(responsedir_json_file, "r"))
             directory_missing = False
-        except (FileNotFoundError, json.JSONDecodeError) as e:
+        except FileNotFoundError as e:
             directory_missing = True
             if not create:
                 raise ResponseDirectoryException(
@@ -224,6 +224,12 @@ class ResponseDirectory:
                     directory["meta"]["arg_rules"] = arg_rules
                 if log_env is not None:
                     directory["meta"]["log_env"] = log_env
+        except json.JSONDecodeError as e:
+            # a registry that exists but can't be parsed must raise, not
+            # be treated as missing and silently replaced with a default
+            raise ResponseDirectoryException(
+                f"Directory path exists but is not valid JSON "
+                f"{responsedir_json_file}") from e
 
         if directory_missing and create:
             self._save_to_disk(responsedir_json_file, directory)
