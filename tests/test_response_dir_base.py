@@ -1,8 +1,13 @@
 import json
+from pathlib import Path
 
 import pytest
 
-from mock_cli.responses import ResponseDirectory, ResponseDirectoryException
+from mock_cli.responses import (
+    CommandInvocation,
+    ResponseDirectory,
+    ResponseDirectoryException
+)
 
 # A fresh registry created without response_dir_base must be byte-for-byte
 # identical to what the library produced before the feature existed: the
@@ -36,6 +41,12 @@ def make_directory(tmp_path, **kwargs):
         response_dir="responses",
         **kwargs
     )
+
+
+def make_invocation(args, stdout=b"stdout", stderr=b"stderr", returncode=0,
+                    name="invocation", changes_state=False, input=None):
+    return CommandInvocation(args, stdout, stderr, returncode, name,
+                             changes_state, input=input)
 
 
 MALFORMED_BASE = [
@@ -98,3 +109,118 @@ def test_matching_response_dir_base_on_load_ok(tmp_path):
 
     data = json.loads((tmp_path / "responses.json").read_text())
     assert data["meta"]["response_dir_base"] == "registry"
+
+
+def test_response_dir_property_stays_raw_in_registry_mode(tmp_path):
+    config = tmp_path / "project" / "config"
+    config.mkdir(parents=True)
+    registry_json = config / "responses.json"
+
+    directory = ResponseDirectory(
+        registry_json, create=True, response_dir="responses",
+        response_dir_base="registry"
+    )
+
+    # the raw property is untouched (list-cmds --verbose prints it); only
+    # resolved_response_dir() knows about the registry base
+    assert directory.response_dir == "responses"
+
+
+def test_resolved_response_dir_registry_mode(tmp_path):
+    config = tmp_path / "project" / "config"
+    config.mkdir(parents=True)
+    registry_json = config / "responses.json"
+
+    directory = ResponseDirectory(
+        registry_json, create=True, response_dir="responses",
+        response_dir_base="registry"
+    )
+
+    expected = (config / "responses").resolve()
+    assert Path(directory.resolved_response_dir()) == expected
+
+
+def test_resolved_response_dir_cwd_mode_uses_cwd(tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    project.mkdir()
+    registry_json = project / "responses.json"
+
+    directory = ResponseDirectory(
+        registry_json, create=True, response_dir="responses")
+    monkeypatch.chdir(project)
+
+    expected = (project / "responses").resolve()
+    assert Path(directory.resolved_response_dir()) == expected
+
+
+def test_registry_mode_record_then_lookup_from_other_cwd(tmp_path, monkeypatch):
+    config = tmp_path / "project" / "config"
+    config.mkdir(parents=True)
+    registry_json = config / "responses.json"
+
+    directory = ResponseDirectory(
+        registry_json, create=True, response_dir="responses",
+        response_dir_base="registry"
+    )
+    directory.add_command_invocation(
+        make_invocation(["--x"], stdout=b"out", name="x"), save=True)
+
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    monkeypatch.chdir(other)
+
+    reloaded = ResponseDirectory(registry_json)
+    assert reloaded.response_lookup(["--x"]).output == b"out"
+
+
+def test_registry_mode_absolute_response_dir_unaffected(tmp_path):
+    config = tmp_path / "project" / "config"
+    config.mkdir(parents=True)
+    registry_json = config / "responses.json"
+    abs_responses = tmp_path / "abs-responses"
+
+    directory = ResponseDirectory(
+        registry_json, create=True, response_dir=str(abs_responses),
+        response_dir_base="registry"
+    )
+
+    assert Path(directory.resolved_response_dir()) == abs_responses.resolve()
+
+
+def test_registry_mode_response_dir_with_dotdot(tmp_path):
+    project = tmp_path / "project"
+    config = project / "config"
+    config.mkdir(parents=True)
+    registry_json = config / "responses.json"
+
+    directory = ResponseDirectory(
+        registry_json, create=True, response_dir="../responses",
+        response_dir_base="registry"
+    )
+
+    expected = (project / "responses").resolve()
+    assert Path(directory.resolved_response_dir()) == expected
+    assert ".." not in directory.resolved_response_dir()
+
+
+def test_registry_mode_symlinked_registry_uses_real_dir(tmp_path):
+    real_config = tmp_path / "real" / "config"
+    real_config.mkdir(parents=True)
+    registry_json = real_config / "responses.json"
+
+    directory = ResponseDirectory(
+        registry_json, create=True, response_dir="responses",
+        response_dir_base="registry"
+    )
+    directory.add_command_invocation(
+        make_invocation(["--x"], stdout=b"out", name="x"), save=True)
+
+    link_dir = tmp_path / "links"
+    link_dir.mkdir()
+    link = link_dir / "responses.json"
+    link.symlink_to(registry_json)
+
+    reloaded = ResponseDirectory(link)
+    expected = (real_config / "responses").resolve()
+    assert Path(reloaded.resolved_response_dir()) == expected
+    assert reloaded.response_lookup(["--x"]).output == b"out"
