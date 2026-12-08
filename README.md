@@ -138,6 +138,7 @@ The `ResponseDirectory` class takes one required argument and several optional o
   - It is required if `create` is true, so that it can be stored in the response dictionary for later use
 - `arg_rules` is an optional list of argument rules (see [Argument Rules](#argument-rules)). When creating a new registry the value is written into `meta`.
 - `log_env` is an optional list of environment variable names to record in the call log (see [Call Log](#call-log)). When creating a new registry the value is written into `meta`.
+- `response_dir_base` is an optional string, `"cwd"` (the default) or `"registry"`, that controls how a relative `response_dir` is resolved (see [Response Directory Base](#response-directory-base)). When creating a new registry the value is written into `meta`.
 
 `ResponseDirectory` provides a method to record a command invocation: `add_command_invocation()`. It takes one required argument and several optional ones:
 
@@ -197,6 +198,26 @@ def main():
     # - The response dictionary is optionally written to disk as JSON
     directory.add_command_invocation(invocation, save=True)
 ```
+
+## Response Directory Base
+
+The `response_dir` value in `meta` names the directory that holds the recorded response output files. When it is a relative path, it is resolved against the **current working directory** at the time of recording or playback. That is fine as long as you always record and play back from the same directory, but it makes the registry non-portable: a mock invoked as a subprocess from a different working directory looks for the output files in the wrong place.
+
+Setting `response_dir_base` to `"registry"` resolves a relative `response_dir` against the **directory containing the registry JSON file** instead, so the registry stays self-contained and works no matter which directory the mock runs from. A symlinked registry file is resolved to its real location first, and an absolute `response_dir` is unaffected in either mode.
+
+The mode is a property of the registry: pass `response_dir_base="registry"` (or `"cwd"`) when creating it, or add the key to the registry's `meta`. A registry with no `response_dir_base` key behaves exactly as before (`"cwd"`).
+
+```JSON
+{
+  "meta": {
+    "response_dir": "responses",
+    "response_dir_base": "registry"
+  },
+  "commands": { "...": "..." }
+}
+```
+
+With that layout the output files live in `responses/` next to the registry file, and both recording and playback find them from any working directory.
 
 ## Argument Rules
 

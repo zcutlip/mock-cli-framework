@@ -86,6 +86,12 @@ worktree silently imports the main checkout's `mock_cli` instead of the worktree
   The JSON index keys commands by args joined with `|` (`argv_to_string` in
   `mock_cli/argv_conversion.py`). Commands with stdin are stored under `commands_with_input`,
   keyed by md5 of the input.
+- **Response dir base:** a relative `meta.response_dir` resolves against the current working
+  directory by default; `response_dir_base: "registry"` (constructor kwarg or `meta` key)
+  anchors it at the registry JSON file's real directory instead, making the registry portable
+  across working directories. `ResponseDirectory.resolved_response_dir()` is the single
+  path-resolution entry point, called by both record and playback; the `response_dir`
+  property stays raw.
 - **Playback:** `MockCommand(response_directory).respond(args)` writes stdout then stderr
   as raw bytes and returns the exit code.
 - **Stateful playback** (optional): set `MOCK_CMD_STATE_DIR` or pass `state_dir=` to
@@ -99,9 +105,16 @@ worktree silently imports the main checkout's `mock_cli` instead of the worktree
   signatures in `mock_cli/responses.py` and `mock_cli/mock_cmd.py` over the README.
 - The `|` join in command keys is load-bearing: args containing `|` collide/lookup fails.
   Don't change the separator without auditing every generated response directory.
-- `ActualPath` resolves (`expanduser`/`abspath`/`realpath`) and optionally creates the path in
-  `__init__`. On 3.12+ pathlib re-parses constructor args in `__init__`, so don't move that
-  work to `__new__` — it gets overwritten.
+- `ActualPath` resolves only its `dirname` argument (`expanduser`/`abspath`/`realpath`) and
+  optionally creates the path, all in `__init__`; a `fname` is appended via
+  `Path(dirname, fname)` without further resolution, so a symlinked file is not resolved.
+  On 3.12+ pathlib re-parses constructor args in `__init__`, so don't move the resolution to
+  `__new__` — it gets overwritten.
+- The `response_dir` property must stay raw (the `meta` string): `list-cmds --verbose` prints
+  it and it documents the registry's on-disk layout. All I/O path resolution goes through
+  `resolved_response_dir()`, which both record and playback call. In registry mode it applies
+  `os.path.realpath` to the registry file itself (a symlinked file isn't resolved by
+  `ActualPath`), then joins and re-resolves the relative `response_dir`.
 - `MockCommand.respond()` writes through `sys.stdout.fileno()`, so tests must capture with
   pytest's `capfd`, not `capsys`.
 
