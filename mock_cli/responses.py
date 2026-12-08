@@ -180,7 +180,8 @@ class ResponseDirectory:
     }
 
     def __init__(self, responsedir_json_file, create=False, response_dir=None,
-                 input_dir=None, arg_rules=None, log_env=None):
+                 input_dir=None, arg_rules=None, log_env=None,
+                 response_dir_base=None):
         if isinstance(responsedir_json_file, str):
             responsedir_json_file = Path(responsedir_json_file)
         dpath_base = responsedir_json_file.name
@@ -197,15 +198,21 @@ class ResponseDirectory:
             self._compile_arg_rules(arg_rules)
         if log_env is not None:
             self._validate_log_env(log_env)
+        if response_dir_base is not None:
+            self._validate_response_dir_base(response_dir_base)
         self._response_directory: Dict = self._load_or_create_directory(
-            responsedir_json_file, create, response_dir, arg_rules, log_env)
+            responsedir_json_file, create, response_dir, arg_rules, log_env,
+            response_dir_base)
         self._arg_rules = self._compile_arg_rules(
             self._resolve_arg_rules(arg_rules))
         self._log_env = self._validate_log_env(
             self._resolve_log_env(log_env))
+        self._response_dir_base = self._validate_response_dir_base(
+            self._resolve_response_dir_base(response_dir_base))
 
     def _load_or_create_directory(self, responsedir_json_file, create,
-                                  response_dir, arg_rules=None, log_env=None):
+                                  response_dir, arg_rules=None, log_env=None,
+                                  response_dir_base=None):
         try:
             directory = json.load(open(responsedir_json_file, "r"))
             directory_missing = False
@@ -224,6 +231,8 @@ class ResponseDirectory:
                     directory["meta"]["arg_rules"] = arg_rules
                 if log_env is not None:
                     directory["meta"]["log_env"] = log_env
+                if response_dir_base is not None:
+                    directory["meta"]["response_dir_base"] = response_dir_base
         except json.JSONDecodeError as e:
             # a registry that exists but can't be parsed must raise, not
             # be treated as missing and silently replaced with a default
@@ -252,6 +261,26 @@ class ResponseDirectory:
             raise ResponseDirectoryException(
                 f"log_env must be a list of strings, not {log_env!r}")
         return list(log_env)
+
+    def _resolve_response_dir_base(self, base_kwarg):
+        meta_base = self._response_directory["meta"].get(
+            "response_dir_base")
+        if base_kwarg is not None and meta_base is not None:
+            if base_kwarg != meta_base:
+                raise ResponseDirectoryException(
+                    f"response_dir_base conflict: "
+                    f"{meta_base!r} != {base_kwarg!r}")
+        return base_kwarg if meta_base is None else meta_base
+
+    @staticmethod
+    def _validate_response_dir_base(base):
+        if base is None:
+            return "cwd"
+        if base not in ("cwd", "registry"):
+            raise ResponseDirectoryException(
+                f"response_dir_base must be 'cwd' or 'registry', "
+                f"not {base!r}")
+        return base
 
     def _resolve_arg_rules(self, arg_rules_kwarg):
         meta_rules = self._response_directory["meta"].get("arg_rules")
