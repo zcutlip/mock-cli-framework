@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 import re
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -326,6 +327,24 @@ class ResponseDirectory:
         response_dir = meta["response_dir"]
         return response_dir
 
+    def resolved_response_dir(self) -> str:
+        # Where the response output files actually live. The response_dir
+        # property stays raw (list-cmds --verbose and generated registries
+        # keep byte-for-byte output). In registry mode a relative response_dir
+        # is anchored at the registry file's real directory (the file itself
+        # is resolved through any symlink) so it works from any cwd;
+        # otherwise it resolves against the current working directory,
+        # as before.
+        meta = self._response_directory["meta"]
+        raw = meta["response_dir"]
+        if self._response_dir_base == "registry":
+            real_file = os.path.realpath(
+                str(self._response_responsedir_json_filename))
+            registry_dir = Path(real_file).parent
+            return os.path.realpath(
+                str(registry_dir / Path(raw).expanduser()))
+        return str(ActualPath(raw))
+
     @property
     def commands(self):
         return self._response_directory["commands"]
@@ -358,7 +377,7 @@ class ResponseDirectory:
                 message += "\nraw args: {}".format(escaped_raw_arg_str)
             raise ResponseLookupException(message)
 
-        response = CommandResponse(response_dict, self.response_dir)
+        response = CommandResponse(response_dict, self.resolved_response_dir())
         return response
 
     def _save_to_disk(self, responsedir_json_filename, directory):
@@ -382,7 +401,7 @@ class ResponseDirectory:
                 f"Response already registered for command: '{cmd_args}'")
         cmd.record_input(self._input_dir)
         response: CommandResponse = cmd.response
-        response.record_response(self.response_dir)
+        response.record_response(self.resolved_response_dir())
         commands[arg_string] = dict(response)
         if save:
             self._save_to_disk(
